@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { injectBridgeConfig } from "./build-tier-profile.mjs";
+import { injectScript } from "./page.mjs";
 import { resolveProjectRoot, resolveTierProfileTarget, saveTierProfile } from "./save-tier-profile.mjs";
 
 const USAGE =
@@ -178,11 +178,11 @@ export function startTierProfileBridge({
           token,
           target,
         };
-        servedHtml = injectBridgeConfig(pageHtml, servedBridge);
+        servedHtml = injectScript(pageHtml, "__T3_ORCA_BRIDGE__", servedBridge);
 
         outDir = mkdtempSync(join(tmpdir(), "t3-orca-bridge-"));
         const pagePath = join(outDir, "tier-profile.html");
-        writeFileSync(pagePath, injectBridgeConfig(pageHtml, bridge), { mode: 0o600 });
+        writeFileSync(pagePath, injectScript(pageHtml, "__T3_ORCA_BRIDGE__", bridge), { mode: 0o600 });
         const pageRoute = `/page?token=${encodeURIComponent(token)}`;
         const pageUrl = `${baseUrl}${pageRoute}`;
 

@@ -9,8 +9,6 @@ Use this preset when the user says:
 
 The short invocation is enough. Do not ask the user to type `provider:model:effort` when a tier is known.
 
-The provider IDs below are the current defaults for this environment. Resolve them against the live capability payload; if an ID or label differs, match by `driverKind`/label and report the substitution.
-
 This preset intentionally differs from the default independent-review pattern:
 
 - the parent thread is the only reviewer;
@@ -23,54 +21,28 @@ Invoking this preset authorizes a reported fallback when a tier target is unavai
 
 ## Tier profile
 
-The table below is the default profile used to prefill the setup page. At conversation start in a project, read the nearest `.t3-orca/tiers.yaml` as the conversation's default tier profile (there is no global profile). An inline `tiers:` block or conversational tier assignment ("use X for Y tier") without `setup` intent overlays on top of those defaults **for the current conversation and its sub-conversations/child threads only**, without modifying `.t3-orca/tiers.yaml` or affecting other sessions in the same project.
+At conversation start, read the nearest `.t3-orca/tiers.yaml`. A conversational tier assignment overlays it for the current conversation and its child threads only, without modifying `.t3-orca/tiers.yaml`. See [tier-profile.md](tier-profile.md).
 
-If the project has no `.t3-orca/tiers.yaml` and no session override covers the needed tiers (or when the user expresses `setup` intent), open the Tier Profile window once, let the user choose, and save the generated YAML to `<project>/.t3-orca/tiers.yaml` before delegating. Do not silently use the default table, do not ask for provider/model/effort per item, and do not reuse another project's profile. See [tier-profile.md](tier-profile.md).
+| Tier | Use for | If the target is unavailable |
+|---|---|---|
+| `coding` | Logic, API, data, backend, refactor, bugfix, tests, mechanical edits | Closest eligible coding target; report it. |
+| `review` | Review of every item | `parent`: the parent thread reviews. A named target: a fresh `delegate_task` per review round. |
+| `ui` | UI, visual design, layout, interaction polish | Closest eligible design or vision target; report it. |
 
-Profiles can use friendly aliases such as `ui: sol6.1 @ high` and `code: deepseek-flash-claude @ high`; see [tier-profile.md](tier-profile.md) for the grammar and validation rules.
-
-## Tier table
-
-| Tier | Use for | Preferred target | Default options | Fallback |
-|---|---|---|---|---|
-| `ui` | UI, visual design, frontend layout, interaction polish | provider `codex`, model `gpt-6.1-sol` (`sol6.1`) | `reasoningEffort: high` | Closest eligible design or vision target; report the substitution. |
-| `code` | Pure code, refactor, bugfix, backend, tests | provider `magpie` (`driverKind: claudeAgent`), model `dumate/deepseek-v41-flash[1m]` | `effort: high` | Closest eligible code target; report the substitution. |
-| `fast` | Mechanical edits, small test-only changes, low-risk cleanup | same as `code` | `effort: low` | Fast eligible code target; report the substitution. |
-| `review` | Review of every item | parent thread by default | none | If the profile names a review target, use a fresh `delegate_task` per review round; otherwise no delegate. |
-
-The `review` tier also supplies the reviewer target for the `review-loop` preset, which resolves the same profile; see [review-loop.md](review-loop.md).
-
-Tier is a routing profile, not a global quality ranking. `ui` is the high-capability visual/design tier; `code` is the standard code tier; `fast` is optional and is only for mechanical or explicitly token-sensitive work. Honor an explicit natural-language override such as "use max", "use fast", or "use default"; otherwise use the tier default.
-
-Classify each item by its dominant capability:
-
-- `ui` when the deliverable is primarily visual, layout, interaction, or design-system work;
-- `code` when it is primarily logic, API, data, backend, refactor, or test work;
-- split mixed items into a `ui` part and a `code` part when both are material;
-- use the generic routing heuristic for research, docs, infra, or other work not covered by a tier.
-
-### Alias rules
-
-- `sol6.1`, `sol-6.1`, `sol 6.1`, and `Sol 6.1` resolve to `gpt-6.1-sol`. Do not resolve them to `gpt-6.1-terra` or another model merely because it contains `6.1`.
-- `magpie DeepSeek-Flash (claude)` resolves to provider `magpie` with `driverKind: claudeAgent` and model `dumate/deepseek-v41-flash[1m]`.
-- `magpie-codex` with `dumate/deepseek-v41-flash` is a different driver. Do not use it silently for the Claude tier. If it is used as a fallback, report the driver change.
-- `DeepSeek-Flash` without a provider qualifier prefers `magpie` Claude, then a reported fallback.
+Classify each item by its dominant capability. Split a mixed item into a `ui` part and a `coding` part when both are material. Use the generic routing heuristic for research, docs, or infra. Honor an explicit override such as "use max".
 
 ## Resolution algorithm
 
-1. Call `orchestrator_capabilities` once for the thread. Load the project's nearest `.t3-orca/tiers.yaml` as the conversation's defaults (if present), then apply any inline `tiers:` or conversational tier overrides in memory for this conversation and its child threads without modifying `.t3-orca/tiers.yaml`. If neither `.t3-orca/tiers.yaml` nor a covering session override exists, open the Tier Profile window once as described in [tier-profile.md](tier-profile.md), prefilled with the default table, and save the result to the project. Do not ask per item.
-2. Find the exact preferred target by `providerInstanceId` and model `id`.
+1. Load the profile and any conversation overlay. If a needed tier is in neither, run the setup fast path in `SKILL.md` once. Then call `orchestrator_capabilities` once for the thread. Do not ask per item.
+2. Find the exact tier target by `providerInstanceId` and model `id`.
 3. Reject the provider/model if `canRunChildTask` is false, `constraints` is non-empty, or the model is absent. If only a preferred option value is invalid, keep the model and handle it in step 5.
 4. If the exact target is unavailable, score eligible fallbacks:
    - `ui`: prefer models with strong design, frontend, or vision signals; prefer the same provider before switching.
-   - `code`: prefer a Claude-driver provider with a code-capable model; prefer the same provider before switching drivers.
-   - `fast`: prefer the lowest-cost eligible code model with an explicit fast or low-effort option.
+   - `coding`: prefer code-capable models; prefer the same provider before switching.
    Use the broader scoring heuristic in [routing.md](routing.md).
 5. Use only option IDs and values advertised by the chosen model. If a preferred value is missing, use the model default and report it.
 6. Record `requested tier`, `resolved provider`, `resolved model`, `options`, and `substituted: true/false`.
 7. If no eligible target exists, stop and report. Do not invent a target.
-
-`sol6.1` and the magpie Claude DeepSeek target are examples of tier resolution, not permission to ignore the live capability payload.
 
 ## Workflow
 
@@ -94,9 +66,8 @@ Use `delegate_task` with `mode: "async"`. For each item record:
 `item | tier | taskId | childThreadId | link | worktreePath | rounds`
 
 - `ui` uses `role: "design"`.
-- `code` and `fast` use `role: "implementation"`.
+- `coding` uses `role: "implementation"`.
 - `review: parent` is not delegated. If the profile names a review target, that target is delegated with role `review` for each review round.
-- Custom tier names use the `role` from the profile; without one, infer it from the name or default to `implementation`.
 - Use `isolation: "shared"` for sequential items and parallel items with strictly disjoint files.
 - Use `isolation: "worktree"` when parallel items need separate checkouts.
 - Tell every child: do not commit or push; leave the changes for parent review.

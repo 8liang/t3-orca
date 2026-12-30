@@ -1,15 +1,8 @@
-# T3 ORCA tier profile template
-# Build this interactively in assets/tier-profile.html, then paste the generated
-# block into chat. The agent saves it to:
-#   <project>/.t3-orca/tiers.yaml
-#
-# Modes: a model target, `same tier` reuse, `parent`, or `inherit`.
-# Only the tiers that differ need to be present; the rest use the default table.
-# `review: parent` applies to 逐项开发. In review 循环 a concrete review target
-# is the reviewer, and `parent` falls back to that preset's sol6.1 @ low.
+# T3 ORCA tier profile: <project>/.t3-orca/tiers.yaml
+# Usually written by `$t3-orca setup`. Replace the placeholders with IDs that
+# `orchestrator_capabilities` lists in this environment.
 
 tiers:
-  ui: sol6.1 @ high
-  code: deepseek-flash-claude @ high
-  fast: code @ low
+  coding: "<providerInstanceId>:<model>"
   review: parent
+  ui: "<providerInstanceId>:<model>"

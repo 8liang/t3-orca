@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DEFAULT_TEMPLATE_PATH, buildTierProfileHtml } from "../scripts/build-tier-profile.mjs";
+import { renderPage } from "../scripts/page.mjs";
 import { startTierProfileBridge } from "../scripts/tier-profile-bridge.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -16,10 +16,7 @@ function makeTempDir(prefix = "t3-orca-bridge-test-") {
 }
 
 function makePage(dir) {
-  const html = buildTierProfileHtml(
-    { providers: [{ providerInstanceId: "codex", models: [{ id: "gpt-6.1-sol" }] }] },
-    readFileSync(DEFAULT_TEMPLATE_PATH, "utf8")
-  );
+  const html = renderPage({ providers: [] }, { tiers: {}, notes: {}, dropped: [] });
   const page = join(dir, "tier-profile.html");
   writeFileSync(page, html);
   return page;
@@ -187,7 +184,7 @@ test("rejects an HTML file without the configurator script", async () => {
   try {
     await assert.rejects(
       startTierProfileBridge({ project, page, idleMinutes: 0 }),
-      /main script/
+      /data marker/
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

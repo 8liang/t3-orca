@@ -20,7 +20,6 @@ Do not use it for:
 parent: implement or inspect existing change
   -> verify once (tests / build / lint)
   -> round N: fresh read-only review delegate from the configured `review` tier
-       (preset default sol6.1 @ low when the profile has no target)
   -> parent triages findings
        substantive    -> fix -> verify
        false positive -> dismiss with evidence
@@ -40,30 +39,16 @@ parent: implement or inspect existing change
 
 Use the same tier profile and resolution order as `tiered-delivery`. The `review` tier names the independent reviewer; do not keep a separate reviewer setting.
 
-The review-loop default for the `review` tier is `sol6.1 @ low` (provider `codex`, model `gpt-6.1-sol`, `reasoningEffort: low`).
-
 Resolve in this order:
 
-1. an explicit target or `review` tier assignment in the current conversation (`派 claude opus 只读 review`, `review 用 sol6.1 high`, or inline `tiers:`): applies **only to this conversation and its review sub-agents** without modifying `.t3-orca/tiers.yaml`;
-2. the `review` tier loaded at conversation start from the nearest `<project>/.t3-orca/tiers.yaml`;
-3. no project profile and no explicit session target: open the Tier Profile window once, prefilled with the preset default `sol6.1 @ low`, and save the result to the project before starting.
-
-To get the reviewer from the example request, configure it in the same way as the development flow:
-
-```yaml
-tiers:
-  review: sol6.1 @ low
-```
-
-`review: parent` is a `tiered-delivery` value. Here it means the profile did not name a reviewer, so use the preset default. This preset always needs an independent reviewer.
-
-There is no global profile. If the project has no profile and the current conversation has no explicit target, open the Tier Profile window once so the project gets one; do not run on an unsaved default. If the user explicitly says to use the preset default for this run, use `sol6.1 @ low` without saving. If the user expresses `setup` intent to configure tiers, resolve, validate, and save to `.t3-orca/tiers.yaml` exactly as the development flow does, including live-capabilities injection in the Tier Profile window.
-
-`ui`, `code`, and `fast` do not affect the reviewer. Use the effort configured on the `review` tier; do not override a concrete profile target with the preset default.
+1. An explicit target in the current conversation (`派 claude opus 只读 review`, or inline `tiers:`). It applies only to this conversation and its review sub-agents, without modifying `.t3-orca/tiers.yaml`.
+2. The `review` tier loaded at conversation start from the nearest `<project>/.t3-orca/tiers.yaml`.
+3. `review: parent` means unset here, because this preset always needs an independent reviewer. Pick an eligible model from live capabilities, preferring a different model family from the author, at low effort. Report the choice; do not save it.
+4. No profile and no explicit target: run the setup fast path in `SKILL.md` once before starting.
 
 Validate the target against `orchestrator_capabilities` and use `role: "review"`. If it is unavailable, choose the closest eligible independent reviewer, preferring the same driver, and record `requested`, `resolved`, and `substituted: true`. Invoking this preset authorizes that reported fallback; it is never silent. Never fall back to parent-only review. If no eligible target exists, stop and report.
 
-Low effort is the shipped default because it catches substantive problems cheaply, not because every review must be low effort. The configured `review` tier's effort wins; an explicit user override such as `use high` or `use max` also wins.
+A concrete `review` tier's options always win, and so does an explicit override such as `use high`.
 
 ## Read-only contract
 
@@ -267,4 +252,4 @@ Proceed without asking permission per round. Pause or stop only when:
 $t3-orca review 循环 src/api
 ```
 
-Implement the change if it does not exist yet, run verification, then review round 1 with the configured `review` tier (preset default `sol6.1 @ low`). Fix substantive findings in the parent, rerun verification, and start a fresh reviewer for each later round. Ignore false positives and style. Stop at a clean round or after round 5 with a blocking report. Commit only if asked; never push.
+Implement the change if it does not exist yet, run verification, then review round 1 with the configured `review` tier. Fix substantive findings in the parent, rerun verification, and start a fresh reviewer for each later round. Ignore false positives and style. Stop at a clean round or after round 5 with a blocking report. Commit only if asked; never push.

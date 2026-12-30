@@ -61,71 +61,25 @@ worktrees, then have a different provider review the combined diff before I merg
 $t3-orca 逐项开发 <需求>
 ```
 
-### Tier Profile 窗口与作用域规则
+### 配置三个 tier
 
-配置按项目保存：每个项目一份 `.t3-orca/tiers.yaml`，不读也不写全局配置。作用域分为三层：
-
-1. **对话开始读入项目默认值**：同项目新对话开始时，先查找并读取最近的 `.t3-orca/tiers.yaml`，作为该对话的默认 tier 配置。
-2. **表达 `setup` 意图才修改 `tiers.yaml`**：首次运行且项目没有 `.t3-orca/tiers.yaml`，或在对话中明确表达 setup 意图（如 `$t3-orca 配置`、`$t3-orca 设置`、`$t3-orca setup`、`/t3-orca setup`、`打开 tier 窗口`、或明确要求修改/保存到 `tiers.yaml`）时，才创建或更新 `.t3-orca/tiers.yaml`。已存在的项目配置会在窗口中预载。
-3. **对话中临时指定模型与 tier，不动 `tiers.yaml`**：如果在对话中说用某个模型来做某个 tier 的功能（例如“code 用 cursor opus max”、“用 sol6.1 做 review”，或在非 setup 流程里临时贴一段 `tiers:`），**不会修改 `.t3-orca/tiers.yaml`**，只在内存中覆盖当前对话的默认配置，并仅作用于**当前对话及其子对话（sub-agent / 子任务）**，不影响同项目中的其他会话。
-
-配置窗口模板：[assets/tier-profile.html](assets/tier-profile.html)
-
-窗口由模板生成。T3 Code 里优先用 `preview_open` 打开桥接页面，用户点一次 **保存到项目** 就能直接写入 `.t3-orca/tiers.yaml`；`html_preview` / `html_render` 作为复制/下载回退路径。生成时会自动注入 `orchestrator_capabilities` 的 live 目录，所以 provider / model 下拉直接来自当前 T3 Code 环境，不需要手动粘贴。功能：
-
-- 四个默认 tier（`ui`、`code`、`fast`、`review`），可增删、改名、改 role。
-- 每个 tier 可选：指定模型、复用另一个 tier、父线程 Review、继承父线程。
-- provider / model / 强度下拉；支持 `sol6.1`、`deepseek-flash-claude`、`opus` 等别名一键填充。
-- 自动载入 T3 Code live capabilities，并按 live 目录校验 provider、model 和选项值；右上角显示 `T3 Code · N providers`。
-- 有项目配置时自动预载，右上角显示 `已载入项目配置`；没有配置时从默认表新建。
-- 通过可选的本地桥接直接保存到项目；桥接不可达时显示 `本地桥接不可用`，改用复制或下载。
-- 需要手动覆盖时，可在窗口内粘贴 JSON 或选择 capabilities 文件。
-- 实时生成可复制的 `tiers:` 块；`仅输出改动` 模式只写与默认不同的 tier。
-- 保存常用预设（浏览器 localStorage）；T3 inline 预览是沙箱 iframe，localStorage 通常不可用。桥接页面（`preview_open`）可直接保存；inline 回退需复制或下载。
-
-打开流程：Skill 先调用 `orchestrator_capabilities`，把结果写入临时 JSON，在任意目录运行绝对路径脚本
-`node <skill-dir>/scripts/build-tier-profile.mjs [--profile <project>/.t3-orca/tiers.yaml] <capabilities.json> [out.html]`（有项目配置时加 `--profile` 预载；省略 `out.html` 时默认写入安全的临时目录并输出路径，不改动目标项目文件）。
-然后启动 `node <skill-dir>/scripts/tier-profile-bridge.mjs --project <config-base> --page <out.html> --ready-file <tmp>/ready.json`，保持长会话；用 `preview_open` 的 `environment-port` 打开返回的 `pageRoute`。**不要用 `html_render` 打开桥接页面**：T3 的 HTML 渲染器走 SOCKS 代理并拒绝 loopback，会显示 `本地桥接不可用`。
-如果窗口右上角显示 `内置预填目录` 而不是 `T3 Code · N providers`，说明注入失败，可在
-Capabilities 面板手动导入。`orchestrator_capabilities` 或 Node 不可用时，直接打开原始模板 `assets/tier-profile.html`；预览工具不可用时，给出文件绝对路径用浏览器打开。
-说 `刷新 tier 窗口` 时会重新调用 `orchestrator_capabilities` 并重建窗口。
-
-手机如果只显示“像截图”的预览、无法点击，直接使用聊天回退：agent 展示项目现有的简写 `tiers:`，用户回复完整 YAML 或只改几行，agent 校验实时模型目录后保存并读回项目配置。调整到390像素仅解决布局，不代表手机能操作；不会反复开窗，也不会把电脑的 localhost 链接当作手机入口。仅在 setup 期间回传的 YAML 才作为保存项目配置的确认，即使一并贴了“逐项开发”命令也会保存；没有具体任务时不会启动子代理。
-
-保存方式（仅限 setup / 首次配置）：
-
-- 首选：在 `preview_open` 页面点 **保存到项目**，桥接直接写入项目配置，并自动将 `.t3-orca/` 加入项目 `.gitignore`；
-- 回退：在 setup 流程中复制生成的 YAML 粘贴回聊天，或下载 `tiers.yaml`，由 agent 用 `save-tier-profile.mjs` 落盘（同样会自动将 `.t3-orca/` 加入项目 `.gitignore`）。
-
-仅在 setup / 首次配置时，桥接保存后 Skill 直接读取并校验，或收到 setup YAML / 下载文件后通过
-`node <skill-dir>/scripts/save-tier-profile.mjs --project <config-base>` 写入 `.t3-orca/tiers.yaml`（并自动确保 `.t3-orca/` 在 `.gitignore` 中），只复述一次最终 profile。日常对话中未表达 setup 意图时，直接说“code 用 cursor opus max”或在消息里贴简写 `tiers:`：
-
-```yaml
-tiers:
-  ui: sol6.1 @ high
-  code: deepseek-flash-claude @ high
-  fast: code @ low
-  review: parent
+```text
+$t3-orca setup
 ```
 
-只会在内存中覆盖当前对话及子对话，**不会修改 `.t3-orca/tiers.yaml`**，也不会影响同项目的其他会话。
+会打开一个只有三行的表单，每行选模型和强度，点 **保存到项目** 写入 `<project>/.t3-orca/tiers.yaml`：
 
-- 没有全局配置；对话开始时读取项目 `.t3-orca/tiers.yaml` 作为默认值。没覆盖到所需 tier 且项目没有 `.t3-orca/tiers.yaml` 时才打开配置窗口；保存后不再追问，也不会每个 item 追问。
-- 格式支持 `sol6.1 @ high`、`provider:model @ key=value`、`fast: code @ low` 复用、`inherit`、`default` 和展开写法。
-- 模板在 [assets/tier-profile.template.yaml](assets/tier-profile.template.yaml)。
+| Tier | 用途 | 没有配置时的预填值 |
+|---|---|---|
+| `coding` | 写代码、重构、bugfix、测试 | T3 Code 的默认模型 |
+| `review` | 审查改动 | `parent`，由当前对话自己审 |
+| `ui` | 界面、视觉、交互 | T3 Code 的默认模型 |
 
-| Tier | 用途 | 自动解析目标 | 默认强度 |
-|---|---|---|---|
-| `ui` | UI、设计、视觉、交互 | `codex` / `gpt-6.1-sol`（sol6.1） | `reasoningEffort: high` |
-| `code` | 纯代码、重构、bugfix、测试 | `magpie` / `dumate/deepseek-v41-flash[1m]`（Claude driver） | `effort: high` |
-| `fast` | 机械修改、小测试改动 | 同上 | `effort: low` |
-| `review` | 所有 Review | 父线程自己审，不委派（默认） | 无 |
-
-以上是当前环境的默认目标；实际执行时仍会先读 `orchestrator_capabilities` 校验，ID 变化则按 `driverKind`/label 匹配并报告 substitution。
-
-`review 循环` 预设的 reviewer 复用 `逐项开发` 的同一份 tier profile，读取其中的 `review` tier；不额外维护 reviewer 配置。profile 里指定了具体模型时使用该目标；值为 `parent` 时视为未设置，使用该预设默认的 `sol6.1 @ low`。
-
-要调整默认 tier 映射，改 `references/tiered-delivery.md` 的 Tier table 即可；skill 仍会在运行时校验目标是否可用。
+- 下拉列表和预填值只包含当前环境真实可用、没有在 T3 Code 里隐藏的模型。已保存的模型若不再可用，会换成默认值并在该行提示。
+- 模型目录由 `scripts/setup.mjs` 直接读取 `~/.t3/caches`，不再让模型抄写 `orchestrator_capabilities` 的 JSON。
+- 旧配置里的 `code` 按 `coding` 读取，`fast` 并入 `coding`；下次保存时改写成三行格式。
+- 配置按项目保存，没有全局配置。对话里临时说“coding 用 opus max”只影响当前对话及其子任务，不改文件。
+- 手机无法操作预览等情况的处理见 [references/tier-profile.md](references/tier-profile.md)。
 
 预设流程：
 
@@ -142,14 +96,7 @@ tiers:
 
 > 派 sol-6.1 low 子代理只读 Review，你负责修复问题并验证，再次 Review，循环直到无实质性问题。忽略误报和纯风格建议，最多 5 轮，未通过则汇报阻塞原因。
 
-等价于在 tier profile 里设置：
-
-```yaml
-tiers:
-  review: sol6.1 @ low
-```
-
-`review 循环` 每轮都用这个 reviewer；profile 没设 `review` 时使用预设默认。
+每轮的 reviewer 就是 tier profile 里的 `review`。值为 `parent` 时，从当前可用模型里另选一个独立 reviewer 并说明。
 
 ```text
 $t3-orca review 循环 <scope>
@@ -158,7 +105,7 @@ $t3-orca review 循环 <scope>
 流程：
 
 1. 父线程先实现（如果改动还不存在），并跑一遍测试 / 构建确认基线。
-2. 每轮新起一个只读 review 子代理，目标来自和 `逐项开发` 同一份 tier profile 的 `review` tier，解析顺序也相同（inline `tiers:` > 项目 `.t3-orca/tiers.yaml` > 没有项目配置时打开窗口并预填预设默认）。review 循环的预设默认是 `sol6.1 @ low`（`codex` / `gpt-6.1-sol`，`reasoningEffort: low`）。Brief 包含 repo 路径、base SHA、diff 命令、验收标准、测试结果和上一轮 findings。
+2. 每轮新起一个只读 review 子代理，目标来自 tier profile 的 `review`（对话中显式指定的优先）。Brief 包含 repo 路径、base SHA、diff 命令、验收标准、测试结果和上一轮 findings。
 3. 父线程 triage：实质问题自己修复并验证；误报用代码证据驳回；纯风格建议忽略，不改代码、不占轮次。
 4. 修复后重跑测试，再新起一轮 review。不复用上一轮 reviewer，也不把修复交给 reviewer。
 5. 某一轮没有实质问题且验证通过即完成。第 5 轮仍有实质问题就停下，汇报阻塞原因，不提交。
@@ -168,7 +115,6 @@ $t3-orca review 循环 <scope>
 
 - reviewer 只读：不改文件、不 stage/commit/push、不跑有状态命令、不起子代理；父线程负责修复和验证。
 - reviewer 用 `isolation: "shared"`，必须看到父线程未提交的修复；`worktree` 会漏掉这些改动。
-- reviewer 目标就是项目 profile 的 `review` tier，和 `逐项开发` 用同一套解析；优先级：当前消息显式指定 > 项目 `.t3-orca/tiers.yaml` 的 `review` > 没有项目配置时打开窗口（预填 `sol6.1 @ low`）。`review: parent` 是逐项开发的值，在 review 循环里视为未设置，绝不改成父线程自审。
 - 5 轮未通过时报告：未解决的 findings、每轮做了什么、为什么卡住、下一步选项；不静默加轮次。
 - reviewer 目标不可用时报告 substitution，不静默换模型。
 
@@ -191,7 +137,10 @@ t3-orca/
 |   |-- tier-profile.html
 |   `-- tier-profile.template.yaml
 |-- scripts/
-|   |-- build-tier-profile.mjs
+|   |-- setup.mjs
+|   |-- catalog.mjs
+|   |-- profile.mjs
+|   |-- page.mjs
 |   |-- save-tier-profile.mjs
 |   `-- tier-profile-bridge.mjs
 |-- references/
@@ -210,8 +159,8 @@ t3-orca/
 - `references/routing.md`：能力信号、候选评分和路由示例。
 - `references/tiered-delivery.md`：逐项开发预设的 tier 解析、Review 循环、5 轮上限和逐项提交规则。
 - `references/review-loop.md`：只读 Review 循环预设的 reviewer 解析、read-only 契约、父线程修复验证、triage、5 轮上限和阻塞报告。
-- `references/tier-profile.md`：项目级 `.t3-orca/tiers.yaml`、Tier Profile 窗口预载、保存和校验规则。
-- `scripts/build-tier-profile.mjs`：把 `orchestrator_capabilities` 注入 Tier Profile 窗口，生成临时 HTML。
+- `references/tier-profile.md`：项目级 `.t3-orca/tiers.yaml`、格式、作用域、setup 回退和校验规则。
+- `scripts/setup.mjs`：一条命令完成读取目录、预填、建页和启动保存桥接。
 - `scripts/save-tier-profile.mjs`：把窗口生成的 YAML 原子写入 `<project>/.t3-orca/tiers.yaml`。
 - `scripts/tier-profile-bridge.mjs`：临时 loopback 桥接，服务配置页并让 **保存到项目** 直接原子写入项目配置。
 - `references/patterns.md`：fan-out、pipeline、review loop、worktree、escalation 和 brief 模板。
